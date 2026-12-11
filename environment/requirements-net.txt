@@ -1,0 +1,4 @@
+torch==2.5.1
+acvl-utils==0.2.2
+batchgeneratorsv2==0.2.1
+./upstream/nnUNet

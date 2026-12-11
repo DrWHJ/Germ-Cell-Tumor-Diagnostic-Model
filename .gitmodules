@@ -1,0 +1,6 @@
+[submodule "upstream/nnUNet"]
+	path = upstream/nnUNet
+	url = https://github.com/MIC-DKFZ/nnUNet.git
+[submodule "upstream/MedNeXt"]
+	path = upstream/MedNeXt
+	url = https://github.com/MIC-DKFZ/MedNeXt.git

@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+work/
+*.csv
+*.nii
+*.nii.gz
+*.joblib
+*.pkl
+*.pth
+*.npz
+.venv/
+.ruff_cache/
