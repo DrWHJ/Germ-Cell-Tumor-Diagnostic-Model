@@ -7,7 +7,7 @@ class Combat(BaseEstimator, TransformerMixin):
         if x.scanner.isna().any() or not x.sex.isin((0, 1)).all():
             raise ValueError("scanner/sex")
         self.cols_ = [c for c in x if "__" in c]
-        v = x[self.cols_].to_numpy(float)
+        v = x[self.cols_].to_numpy(dtype=float, copy=True)
         v[~np.isfinite(v)] = np.nan
         self.med_ = np.nan_to_num(np.nanmedian(v, axis=0))
         v = np.where(np.isfinite(v), v, self.med_)

@@ -16,6 +16,7 @@ if __name__ == "__main__":
     g.add_argument("--bins", type=int)
     p.add_argument("--jobs", type=int, default=1)
     p.add_argument("--model", default="study")
+    p.add_argument("--feature-selection-scope", choices=("development", "fold"), default="development")
     a = p.parse_args()
     a.output.mkdir(parents=True, exist_ok=False)
 
@@ -47,6 +48,8 @@ if __name__ == "__main__":
                 a.jobs,
                 "--model",
                 a.model,
+                "--feature-selection-scope",
+                a.feature_selection_scope,
                 "--network-cache",
                 a.output / "networks",
             )

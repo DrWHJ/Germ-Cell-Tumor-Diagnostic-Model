@@ -13,7 +13,6 @@ from threadpoolctl import threadpool_limits
 
 from gct_pipeline.data.cases import SEQ, cases, endpoint, folds
 from gct_pipeline.modeling.design import Provider
-from gct_pipeline.segmentation.imaging import Imaging
 from gct_pipeline.modeling.models import build_model_configs
 
 
@@ -67,6 +66,14 @@ def search(configs, splits, jobs, out):
 
 
 def train(tr, va, a, source):
+    if (
+        va.cohort.eq("development").any()
+        or not va.index.is_unique
+        or len(tr.index.intersection(va.index))
+    ):
+        raise ValueError("The final evaluation must contain held-out patients only")
+    source.prepare(tr)
+
     def get(t, v):
         x, y, xv, design = source.view(t, v)
         return (x, y, xv, endpoint(v, a.task).to_numpy()), design
@@ -86,6 +93,9 @@ def train(tr, va, a, source):
         info = dict(
             model=name,
             params=params,
+            feature_selection_scope=(
+                a.feature_selection_scope if a.branch in ("RA", "FU") else None
+            ),
             validation=v.index.tolist(),
             selected=getattr(getattr(design, "selector", None), "names_", []),
         )
@@ -133,6 +143,10 @@ def main():
     p.add_argument("--net", choices=["GCTUNet", "GCTMedNeXt"], default="GCTMedNeXt")
     p.add_argument("--no-markers", action="store_true")
     p.add_argument("--repeats", type=int, default=5)
+    p.add_argument(
+        "--feature-selection-scope", choices=("development", "fold"), default="development",
+        help="Select radiomic names once on development patients or anew in each training partition",
+    )
     p.add_argument("--jobs", type=int, default=1)
     a = p.parse_args()
     if a.repeats < 1 or len(set(a.seq)) != len(a.seq):
@@ -164,6 +178,8 @@ def main():
             raise ValueError("features")
     a.work.mkdir(parents=True, exist_ok=False)
     (a.work / "config.json").write_text(json.dumps(vars(a), default=str, indent=2))
+    from gct_pipeline.segmentation.imaging import Imaging
+
     source = Provider(
         a,
         Imaging(a.network_cache or a.work / "networks", a.task, a.net, a.seq, controls),

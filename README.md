@@ -46,7 +46,7 @@ The [32-bin profile](protocols/radiomics_32bins.args) passes `--bins 32` to the 
 ```bash
 python -m gct_pipeline.data.preprocess cases.csv work/prepared
 python -m gct_pipeline.radiomics.features work/prepared/cases.csv manual work/manual.csv --scale 1 "@protocols/radiomics_32bins.args"
-python -m gct_pipeline.modeling.study work/prepared/cases.csv work/manual_ra --task primary --branch RA --source manual --features work/manual.csv
+python -m gct_pipeline.modeling.study work/prepared/cases.csv work/manual_ra --task primary --branch RA --source manual --features work/manual.csv --feature-selection-scope development
 ```
 
 To run both tasks with all seven branches directly from the prepared images, use a fresh output directory. This trains multiple segmentation and classification networks and performs repeated grid searches.
@@ -56,6 +56,18 @@ python -m gct_pipeline.workflows.suite work/prepared/cases.csv work/study --scal
 ```
 
 The profile applies to features extracted during the run. A CSV supplied with `--features` bypasses extraction and retains its original discretization.
+
+### Radiomic feature selection
+
+The default, `--feature-selection-scope development`, follows the original two-stage design. For each radiomics or fusion configuration, supervised screening produces one list of radiomic features from the entire development cohort, before downstream ComBat harmonization. The five-fold classifier comparison reuses the selected column names and fits ComBat on each classifier training split. The outcomes of patients held out from classifier fitting have therefore contributed to feature selection. Development cross-validation performance may be optimistic. The internal holdout, external and temporal evaluation cohorts are excluded from feature selection and classifier fitting.
+
+The original selector ranked features by how often they were selected across repeated development splits. With five repeats of five splits, a frequency of 80% means selection in at least 20 of 25 fits. If none reached the cutoff, the selector retained up to ten of the most frequently selected features that appeared at least once. Frequency measures repeatability within the sampled development population. Performance on the held-out cohorts and consistency of feature selection across hospitals are separate questions.
+
+For a sensitivity analysis, use `--feature-selection-scope fold` in the study or suite command. This repeats supervised selection within each training split, including the splits used to tune the classifier. Each held-out patient receives a prediction from the model trained on the corresponding selected columns. Start with the full candidate feature matrix for the chosen task, sequences and mask source. Supplying a table already narrowed by outcome-based screening on all development patients carries that earlier selection into every fold.
+
+```bash
+python -m gct_pipeline.modeling.study work/prepared/cases.csv work/manual_ra_fold --task primary --branch RA --source manual --features work/manual.csv --feature-selection-scope fold
+```
 
 To test the profile without patient data, run `python -m unittest discover -s tests -v`. The tests exercise extraction on four synthetic images and check the arguments dispatched by the two-task workflow.
 
@@ -73,13 +85,15 @@ python -m gct_pipeline.segmentation.vote class_maps votes.csv --roi tumor_masks
 
 Each study run writes `config.json`, `predictions.csv`, `metrics.csv`, `calibration.csv`, `curves.csv`, `dca.csv` and `coverage.csv`. Trained tabular branches also write `model.joblib`, fold records and hyperparameter grids. For inference, retain the trained run directory and the network cache referenced by `frozen.json`.
 
+For RA and FU runs with development-wide screening, the run directory also contains `development_features.json` (the selected columns), `feature_selection_frequency.csv` (selection frequency) and `feature_selection_fold_records.csv` (the screening fits). These files document the selection performed in that run.
+
 ```bash
 python -m gct_pipeline.modeling.infer work/study/primary/A-FU new_prepared_cases.csv work/new_predictions
 ```
 
 For MRI-only automatic localization, omit the manual-mask column from the new-case manifest. The A-FU classifier also requires the clinical predictors and scanner model.
 
-The implementation uses fold-specific feature selection and nested tuning. The original development tables used one development-wide feature list. In the current DL implementation, manual masks supervise voxel classes in both branches, and mask source determines the region used for voting. These distinctions matter when comparing new estimates with reported results. The [methods audit](docs/methods-audit.zh-CN.md) identifies matching settings, differences and choices left open by the written methods.
+The feature-selection scope applies to the radiomic columns in RA and FU. CL and DL do not run the radiomic selector. In the current DL implementation, manual masks supervise voxel classes in both branches, and mask source determines the region used for voting. Historical feature lists, fitted study weights and settings are needed for a patient-level comparison with the published predictions. The [methods audit](docs/methods-audit.zh-CN.md) describes the correspondence with the study.
 
 ## Upstream implementations
 

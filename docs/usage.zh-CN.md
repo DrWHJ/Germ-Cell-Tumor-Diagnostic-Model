@@ -28,17 +28,31 @@ python -m gct_pipeline.radiomics.features work/prepared/cases.csv manual work/ma
 
 ## 3. 选择要运行的实验
 
-只做手工掩膜影像组学时，直接使用上一步的特征表。程序在开发训练分折中拟合 ComBat、筛选特征并调参，对三个独立队列分别评估。
+以主任务、手工掩膜的影像组学模型为例，直接使用上一步生成的完整候选特征表。默认参数 `--feature-selection-scope development` 对应该研究的两阶段做法。先用本任务全部开发患者做一次稳定特征筛选，再用同一组列名做下游五折分类。筛选阶段采用训练子集内的中位数填补、近零方差过滤、Spearman 去冗余、标准化、ANOVA 排序和 L1 逻辑回归。下游各训练折再拟合各自的 ComBat 参数。
 
 ```bash
-python -m gct_pipeline.modeling.study work/prepared/cases.csv work/manual_ra --task primary --source manual --branch RA --features work/manual.csv
+python -m gct_pipeline.modeling.study work/prepared/cases.csv work/manual_ra --task primary --source manual --branch RA --features work/manual.csv --feature-selection-scope development
 ```
+
+筛选频率是某特征入选的次数除以筛选拟合总次数。按默认五次重复、每次五折计算，达到 80% 即至少入选 20/25 次。若无特征达标，在至少入选过一次的候选中按频率保留至多 10 项。频率刻画同一开发人群反复抽取训练子集时的重复入选情况。不同医院能否选出相同特征，需要额外的跨院验证。
+
+使用这一开发集名单时，下游五折中暂时留出的患者，其结局也参与过选列，因而开发集折外性能可能偏高。内部随机留出、外部和时间验证队列均未参与这次选列或分类器训练，各队列的性能应分别报告。
+
+如要检验这一分析选择的影响，换用新的输出目录并指定 `--feature-selection-scope fold`。模型调参和外层评估的每次训练均在相应训练部分内选列，各外折可以得到不同的特征。汇合五个外层验证折的预测后，每位开发患者贡献一个折外预测。两种模式均适用于影像组学和融合模型，临床及单独的深度学习分支无需选择影像组学列。
+
+```bash
+python -m gct_pipeline.modeling.study work/prepared/cases.csv work/manual_ra_fold --task primary --source manual --branch RA --features work/manual.csv --feature-selection-scope fold
+```
+
+逐折敏感性分析须从本任务、序列组合和掩膜来源对应的完整候选矩阵开始。若输入已按全开发集结局筛过的 `Fourfeature.csv`，逐折处理仍继承了第一次筛选的信息。
 
 已有完整输入并计划训练所有网络时，可一次运行两个任务及七条分支。使用新的输出目录。自动掩膜及分类网络需反复进行折外训练，计算量明显高于上面的单一影像组学实验。
 
 ```bash
 python -m gct_pipeline.workflows.suite work/prepared/cases.csv work/study --scale 1 "@protocols/radiomics_32bins.args"
 ```
+
+批量入口同样默认使用 `development`。比较严格逐折结果时，另选输出目录并在同一命令追加 `--feature-selection-scope fold`。在默认模式的 RA 和 FU 运行目录中，`development_features.json` 保存本次开发集选中的列，`feature_selection_frequency.csv` 列出入选频率，`feature_selection_fold_records.csv` 记录筛选阶段各次拟合。
 
 结果位于 `work/study/{primary,subtype}/{CL,A-RA,M-RA,A-DL,M-DL,A-FU,M-FU}/`。先查 `coverage.csv` 确认队列人数和有效评分人数，再读 `predictions.csv` 和 `metrics.csv`。阈值列区分开发集规则和共同截点 0.50。若使用自己提供的特征 CSV，程序不会重新提取，也不能从 CSV 的列名确认箱数。
 
